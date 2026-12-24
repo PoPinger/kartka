@@ -30,6 +30,7 @@ main{transition:opacity .3s}main:has(+#wish.on){opacity:0}
 #card{flex:none;position:relative;width:310px;height:430px;color:#5a1420;text-align:center;transform-origin:50% 35px;filter:drop-shadow(0 16px 26px #0009)}
 #card svg{position:absolute;inset:0;overflow:visible}
 #txt{position:absolute;inset:184px 34px 66px;margin:0;display:grid;place-content:center;font:400 25px/1.24 "Yeseva One",Georgia,serif;text-wrap:balance}
+#txt.end{font-size:38px;line-height:1.1;color:#c4182c}
 #nr{position:absolute;inset:auto 0 34px;margin:0;font-size:15px}
 .spark{position:fixed;width:7px;height:7px;border-radius:50%;background:#ffe09a;box-shadow:0 0 10px #ffc45a;pointer-events:none}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
@@ -329,14 +330,15 @@ if(ok){
 // --- animacja ---
 let T=calm?99:0, clock=20, from=calm?1:0, rot=.4, vel=0, tilt=.16, last=0, down=null;
 const WISH=[
-  'Zdrowia, bo z nim cała reszta jest prostsza.',
-  'Świętego spokoju, i to nie tylko od święta.',
-  'Ludzi, przy których nie trzeba niczego udawać.',
-  'Pieniędzy tyle, żeby nie musieć o nich myśleć.',
-  'Podróży, którą odkładasz od dawna.',
-  'Śmiechu do łez, najlepiej w najmniej odpowiednim momencie.',
-  'Odwagi, żeby w 2027 zacząć to jedno, o czym ciągle myślisz.',
-  'Długiego snu, dobrej kawy i zero budzików do Nowego Roku.'];
+  'Zdrowia, bo ono jest najważniejsze.',
+  'Spokojnych świąt, bez pośpiechu i zmartwień.',
+  'Stołu pełnego ludzi, których się kocha.',
+  'Barszczu, który zawsze wychodzi, i sernika, który znika pierwszy.',
+  'Czasu dla siebie i na to, co sprawia radość.',
+  'Dużo śmiechu i jak najmniej powodów do narzekania.',
+  'Samych dobrych wiadomości przez cały nowy rok.',
+  'WESOŁYCH ŚWIĄT'];
+let order=[]; // życzenia idą po kolei, bez względu na wybrane pudełko
 { // bilecik: gałązki, kokarda, szew i sznurek
   const fir=(x,y,a,L,n,k=1)=>{let o='';const c=Math.cos(a),q=Math.sin(a);
     for(let i=0;i<n;i++){const t=i/n,b=a+(i%2?1:-1)*(.55+R()*.5),l=(17-9*t)*k*(.8+R()*.4);
@@ -370,7 +372,11 @@ const openGift=i=>{
     if(!calm)for(let n=0;n<22;n++){const e=document.createElement('i');e.className='spark';e.style.left=p.x+'px';e.style.top=y+'px';document.body.append(e);
       const a=-Math.PI/2+(R()-.5)*2.2,l=70+R()*170;
       e.animate([{transform:'scale(1)',opacity:1},{transform:`translate(${Math.cos(a)*l}px,${Math.sin(a)*l}px) scale(.2)`,opacity:0}],{duration:700+R()*700,easing:'cubic-bezier(.1,.7,.3,1)',fill:'forwards'}).onfinish=()=>e.remove()}
-    $('txt').textContent=WISH[i].replace(/(^| )([aiouwz]) /gi,'$1$2\u00a0');$('nr').textContent=`Prezent ${goal.filter(Boolean).length} z 8`;
+    if(!order.includes(i))order.push(i);
+    const n=order.indexOf(i), end=n===7, w=document.createElement('span');
+    w.textContent=WISH[n].replace(/(^| )([aiouwz]) /gi,'$1$2\u00a0');
+    $('txt').replaceChildren(w);$('txt').className=end?'end':'';
+    $('nr').textContent=`Prezent ${n+1} z 8`;
     card.style.zoom=Math.min(1,(view.h-150)/430);
     $('wish').classList.add('on');$('close').focus({preventScroll:true});
     if(!calm)card.animate([ // wylot z pudełka, potem kołysanie na sznurku
@@ -421,7 +427,7 @@ cv.addEventListener('pointerup',e=>{
   if(down&&down.m<8){
     const hit=LIST.map((_,i)=>({i,...spot(i)})).filter(p=>Math.abs(e.clientX-p.x)<p.rx&&Math.abs(e.clientY-p.y)<p.ry).sort((a,b)=>b.z-a.z)[0];
     if(hit)openGift(hit.i);
-    else if(T>9.6&&!calm&&e.clientY<view.h/2-(view.cy-.75)*view.S){from=1;T=2.4;goal.fill(0)} // stuknięcie w choinkę: od nowa
+    else if(T>9.6&&!calm&&e.clientY<view.h/2-(view.cy-.75)*view.S){from=1;T=2.4;goal.fill(0);order=[]} // stuknięcie w choinkę: od nowa
   }
   down=null});
 cv.addEventListener('pointercancel',()=>{down=null});
