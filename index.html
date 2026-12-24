@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wesołych Świąt</title>
+<meta name="claude:search" content="Interaktywna kartka świąteczna po polsku. Złoty pył spada, zbiera się w punkt, wybucha i układa w obracającą się choinkę 3D z bombkami i gwiazdą, pod nią leżą prezenty z życzeniami do otwierania, a w tle pada śnieg. Można ją obracać palcem, rozsypać stuknięciem i włączyć kolędę.">
+<meta name="description" content="Masz osiem prezentów do otwarcia. Najlepiej z dźwiękiem.">
+<meta property="og:type" content="website"><meta property="og:locale" content="pl_PL">
+<meta property="og:title" content="Wesołych Świąt"><meta property="og:description" content="Masz osiem prezentów do otwarcia. Najlepiej z dźwiękiem.">
+<meta property="og:url" content="https://popinger.github.io/kartka/"><meta property="og:image" content="https://popinger.github.io/kartka/podglad.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#1c050b">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Mulish:wght@500&display=swap">
+<style>
+:root{color-scheme:dark;--gold:#f6cf7a;--ink:#fff4e2}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#1c050b radial-gradient(ellipse at 50% 40%,#641424 0,#38091a 45%,#1c050b 85%) fixed;color:var(--ink);font:500 17px/1.5 Mulish,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#flash{position:fixed;left:50%;top:40%;width:150vmax;height:150vmax;margin:-75vmax;pointer-events:none;opacity:0;background:radial-gradient(circle,#fff3cf 0,#f6cf7a55 18%,transparent 55%)}
+main{position:fixed;inset:auto 0 0;padding:0 20px max(20px,env(safe-area-inset-bottom));text-align:center;pointer-events:none}
+h1{font:400 clamp(36px,10.5vw,60px)/1.05 "Yeseva One",Georgia,serif;margin:0 0 8px;color:var(--gold)}
+h1{animation:up 1.4s 5.2s both}#open{animation:up 1.2s 7.5s both}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+button{pointer-events:auto;min-height:44px;padding:0 20px;border:1px solid #f6cf7a88;border-radius:22px;background:#38091acc;color:var(--ink);font:inherit;font-size:16px;cursor:pointer}
+#open{border:0;background:none;font-size:20px;margin-bottom:8px}
+#wish{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding-top:50px;background:#120307b3;opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+main{transition:opacity .3s}main:has(+#wish.on){opacity:0}
+#wish.on{opacity:1;visibility:visible}
+#card{flex:none;position:relative;width:310px;height:430px;color:#5a1420;text-align:center;transform-origin:50% 35px;filter:drop-shadow(0 16px 26px #0009)}
+#card svg{position:absolute;inset:0;overflow:visible}
+#txt{position:absolute;inset:184px 34px 66px;margin:0;display:grid;place-content:center;font:400 25px/1.24 "Yeseva One",Georgia,serif;text-wrap:balance}
+#nr{position:absolute;inset:auto 0 34px;margin:0;font-size:15px}
+.spark{position:fixed;width:7px;height:7px;border-radius:50%;background:#ffe09a;box-shadow:0 0 10px #ffc45a;pointer-events:none}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+</style></head><body>
+<canvas id="c" role="img" aria-label="Spadający złoty pył układa się w obracającą się choinkę 3D z bombkami i gwiazdą"></canvas>
+<div id="flash"></div>
+<main>
+<h1>Wesołych Świąt</h1>
+<button id="open">Otwórz prezenty</button><br>
+<button id="snd" aria-pressed="false">Włącz kolędę</button>
+</main>
+<div id="wish" role="dialog" aria-modal="true" aria-labelledby="txt"><div id="card">
+<svg id="tag" width="310" height="430" viewBox="0 0 310 430" aria-hidden="true"></svg>
+<p id="txt"></p><p id="nr"></p></div><button id="close">Zamknij</button></div>
+<script>
+{
+const VS=`
+attribute vec3 aPos; attribute vec4 aRnd; attribute vec4 aCol; attribute vec2 aKind; // kind: 0 choinka, 1 śnieg, 2 poświata
+uniform float uT,uClock,uRot,uTilt,uS,uDpr,uFrom; uniform vec2 uHalf,uRes; uniform float uCy;
+varying vec4 vCol; varying float vAux,vGlow;
+void main(){
+  float c=cos(uRot),s=sin(uRot),ct=cos(uTilt),st=sin(uTilt);
+  vec3 p=vec3(aPos.x*c+aPos.z*s,aPos.y,-aPos.x*s+aPos.z*c);
+  p=vec3(p.x,p.y*ct-p.z*st,p.y*st+p.z*ct);
+  // opadający pył
+  float H=uHalf.y*2.+.6, sp=.22+.5*aRnd.w; if(aKind.x==1.) sp=.1+.22*aRnd.w;
+  float q=fract(aRnd.y+uClock*sp/H);
+  vec3 rain=vec3((aRnd.x*2.-1.)*uHalf.x+sin(uClock*.6+aRnd.z*40.)*.05,(.5-q)*H,0.);
+  rain.y-=uCy; if(aKind.x==1.) rain.x=(aRnd.x*2.-1.)*(uHalf.x+.1)+sin(uClock*(.3+.4*aRnd.z)+aRnd.z*40.)*(.04+.07*aRnd.w);
+  vec3 core=vec3(0.,.1,0.);
+  float g=clamp((uT-2.4-aRnd.z*.35)/.9,0.,1.); g=g*g*g;
+  vec3 a=mix(rain,p,uFrom), d=a-core;
+  float an=g*2.6; d=vec3(d.x*cos(an)-d.y*sin(an),d.x*sin(an)+d.y*cos(an),d.z);
+  vec3 v=core+d*(1.-g)+(aRnd.xyz-.5)*.06*g;
+  float e=uT-3.8;
+  if(e>0.){
+    float th=aRnd.x*6.283, z=aRnd.y*2.-1., r=sqrt(1.-z*z);
+    vec3 b=core+vec3(r*cos(th),r*sin(th),z)*(.5+aRnd.w*1.7)*(1.-exp(-5.*e));
+    float k=smoothstep(0.,1.,clamp((e-.45-(aPos.y+1.)*.4-aRnd.z*.3)/1.3,0.,1.));
+    v=mix(b,p,k);
+  }
+  float form=smoothstep(4.6,6.2,uT), tree=max(form,uFrom);
+  vec3 gold=vec3(.96,.78,.42); vec3 colr=mix(gold*(.5+.6*aRnd.w),aCol.rgb,aKind.x==0.?tree*aKind.y:tree);
+  float al=1.;
+  if(aKind.x==1.){ v=rain; colr=vec3(1.,.97,.95); al=mix(.35,.9,aRnd.w); }
+  else al=mix(.45+.55*sin(uClock*2.5+aRnd.z*50.),1.,max(tree,smoothstep(2.2,3.,uT)));
+  if(aKind.x==1.){
+    al*=1.-.75*smoothstep(-.3,-.6,(v.y+uCy)/uHalf.y); // ciszej pod tekstem
+    float w=v.y<-1.02?.16:.88*(1.-max(0.,v.y+.85)/1.95)+.03; // śnieg znika za sylwetką choinki
+    float inside=(1.-smoothstep(w,w+.09,abs(v.x)))*step(-1.2,v.y)*(1.-smoothstep(1.05,1.15,v.y));
+    al*=1.-inside*tree;
+  }
+  float f=5./(5.-v.z);
+  float shade=mix(1.,clamp(.62+v.z*.75,.2,1.25),tree); if(aKind.x==1.) shade=1.;
+  // zapalanie lampek: od dołu do góry, na końcu gwiazda
+  float at=6.3+(aPos.y>.76?2.8:max(0.,aPos.y+.78)*1.5), li=uT-at;
+  float on=uT<3.8?uFrom:smoothstep(0.,.3,li), pop=uT<3.8?0.:step(0.,li)*exp(-3.*max(li,0.));
+  if(aKind.x!=1.) shade*=mix(1.,aKind.y>.5?mix(.28,1.+pop*.5,on):mix(.5,1.,on),tree);
+  if(aKind.x==3.) v.z+=.06; else if(aKind.x!=1.) v.z+=.05*tree;
+  gl_Position=vec4(v.x*f*uS*2./uRes.x,(v.y*f+uCy)*uS*2./uRes.y,-v.z*.1,1.);
+  float sz=aCol.a; vGlow=2.;
+  if(aKind.x==0.){
+    sz=.014+.02*aRnd.w*aRnd.w;
+    if(aKind.y<.5||aPos.y>.76) sz*=uT<3.8?mix(1.,smoothstep(2.4,2.7,uT),uFrom):1.-smoothstep(0.,1.,(uT-5.5-(aPos.y+1.)*.4)/.9); // pył przechodzi w igły
+    else sz=mix(sz,.036,tree);
+  } if(aKind.x==1.) sz=aCol.r>.5?.06+.06*aRnd.w:.018+.034*aRnd.w*aRnd.w;
+  if(aKind.x==2.){ vGlow=1.; al=tree*on*(.35+.65*pow(.5+.5*sin(uClock*2.+aRnd.z*40.),2.))*.8+pop*on*.7; shade=clamp(.6+v.z,.12,1.); sz*=1.+pop*(aPos.y>.76?1.6:.8); }
+  if(aKind.x==3.){ vGlow=4.; vAux=shade; sz*=uT<3.8?uFrom*(1.-g):smoothstep(0.,1.,clamp((uT-5.3-(aPos.y+.8)*.5-aRnd.z*.3)/.6,0.,1.)); }
+  gl_PointSize=sz*f*uS*uDpr; if(sz<.002) gl_Position=vec4(9.,9.,9.,1.);
+  vCol=vec4(colr*shade,al);
+  if(aKind.x==1.){ vGlow=aCol.r>.5?3.:2.; vAux=aRnd.z*6.28+uClock*(aRnd.y-.5)*.8; }
+}`;
+const FS=`precision mediump float; varying vec4 vCol; varying float vAux,vGlow;
+void main(){
+  if(vGlow>3.5){ // szklana bombka
+    vec2 q=gl_PointCoord*2.-1.;
+    vec2 p=(q-vec2(0.,.13))/.85; float r2=dot(p,p);
+    if(r2>1.){
+      if(abs(q.x)>.17||q.y>-.6||q.y<-.92) discard;
+      gl_FragColor=vec4(vec3(1.,.8,.42)*(.55+.6*smoothstep(.17,0.,abs(q.x+.05)))*vAux,1.); return;
+    }
+    vec3 n=vec3(p.x,-p.y,sqrt(1.-r2));
+    float di=max(dot(n,vec3(-.46,.6,.65)),0.), fr=pow(1.-n.z,3.);
+    vec3 col=vCol.rgb*(.2+.95*di)+vCol.rgb*pow(max(dot(n,vec3(.5,-.65,.57)),0.),4.)*.45;
+    col+=vec3(1.,.75,.45)*fr*.3*vAux;
+    vec2 w=(p-vec2(-.36,-.42)); w=vec2(w.x*.8+w.y*.6,-w.x*.6+w.y*.8);
+    col+=vec3(1.,.97,.9)*(1.-smoothstep(.4,1.,length(w/vec2(.2,.34))))*.85*vAux;
+    col+=vec3(1.,.85,.55)*(1.-smoothstep(.03,.12,length(p-vec2(.42,.45))))*.6*vAux;
+    float e=1.-smoothstep(.9,1.,r2);
+    gl_FragColor=vec4(col,1.)*e; return;
+  }
+  if(vGlow>1.5){
+    vec2 p=gl_PointCoord*2.-1.; float d=length(p), m;
+    if(vGlow<2.5) m=1.-smoothstep(.25,1.,d);
+    else { // sześcioramienny płatek
+      float a=mod(atan(p.y,p.x)+vAux,1.0472)-.5236; vec2 q=d*vec2(cos(a),abs(sin(a)));
+      m=(1.-smoothstep(.04,.13,q.y))*(1.-smoothstep(.85,.95,q.x));
+      for(int i=0;i<2;i++){ vec2 b=q-vec2(.34+.27*float(i),0.); float t=dot(b,vec2(.5,.866));
+        m=max(m,(1.-smoothstep(.03,.11,abs(b.x*.866-b.y*.5)))*step(0.,t)*(1.-smoothstep(.24,.32,t))); }
+    }
+    gl_FragColor=vec4(vCol.rgb,1.)*m*vCol.a; return;
+  }
+  if(vGlow>.5){ float d=length(gl_PointCoord-.5)*2.; float a=pow(max(0.,1.-d),2.5)*vCol.a; gl_FragColor=vec4(vCol.rgb*a,0.); return; }
+  discard;
+}`;
+// igły: każda to jeden cienki trójkąt, zwrócony bokiem do patrzącego
+const IV=`
+attribute vec3 aP,aD,aC; attribute vec3 aI; // aI: narożnik (-1,1,0=czubek), ciepło lampek, los
+uniform float uT,uRot,uTilt,uS,uFrom,uCy; uniform vec2 uRes; varying vec3 vC;
+vec3 turn(vec3 p){
+  float c=cos(uRot),s=sin(uRot),ct=cos(uTilt),st=sin(uTilt);
+  p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); return vec3(p.x,p.y*ct-p.z*st,p.y*st+p.z*ct);
+}
+void main(){
+  float gr=uT<3.8?uFrom*(1.-smoothstep(2.4,2.9,uT)):smoothstep(0.,1.,(uT-5.-(aP.y+1.)*.4-aI.z*.35)/.8);
+  vec3 b=turn(aP), d=turn(aD), sd=vec3(-d.y,d.x,0.); sd/=max(length(sd),.001);
+  float tip=1.-abs(aI.x);
+  vec3 v=b+d*tip*gr+sd*aI.x*.0052*min(1.,gr*3.);
+  float f=5./(5.-v.z);
+  gl_Position=vec4(v.x*f*uS*2./uRes.x,(v.y*f+uCy)*uS*2./uRes.y,-v.z*.1,1.);
+  float li=uT-6.3-max(0.,aP.y+.78)*1.5, on=uT<3.8?uFrom:smoothstep(0.,.3,li);
+  vec3 n=turn(normalize(vec3(aP.x,.22,aP.z)));
+  float di=.38+.75*max(dot(n,vec3(-.46,.6,.65)),0.);
+  vC=aC*di*(.65+.6*tip)*mix(.5,1.,on)+vec3(1.,.62,.22)*aI.y*on*(.6+.5*tip)*clamp(.5+b.z,.15,1.);
+}`;
+const IF=`precision mediump float; varying vec3 vC; void main(){gl_FragColor=vec4(vC,1.);}`;
+// prezenty, pień i gwiazda: zwykłe trójkąty, ten sam obrót i rzut co choinka
+const GV=`
+attribute vec3 aP,aN,aC,aG; uniform float uO[8]; // aG: numer prezentu, wysokość zawiasu (0 = nie wieczko), odległość zawiasu
+attribute vec4 aB; // aB: środek podstawy + opóźnienie
+uniform float uT,uRot,uTilt,uS,uFrom,uCy; uniform vec2 uRes;
+varying vec3 vN,vC; varying float vL;
+vec3 turn(vec3 p){
+  float c=cos(uRot),s=sin(uRot),ct=cos(uTilt),st=sin(uTilt);
+  p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); return vec3(p.x,p.y*ct-p.z*st,p.y*st+p.z*ct);
+}
+void main(){
+  float k=clamp((uT-5.4-aB.w)/.55,0.,1.)-1.;
+  float sc=uT<3.8?uFrom*(1.-smoothstep(2.4,3.,uT)):(k<=-1.?0.:1.+2.7*k*k*k+1.7*k*k);
+  vec3 P=aP,N=aN;
+  if(aG.y>0.){ // wieczko odchyla się w stronę pnia
+    float an=uO[int(aG.x+.5)]*1.95, ca=cos(an), sa=sin(an);
+    vec2 rd=normalize(aB.xz); vec3 q=P-vec3(-rd.x*aG.z,aG.y,-rd.y*aG.z);
+    float a=dot(q.xz,rd), n=dot(N.xz,rd);
+    P+=vec3(rd.x,0.,rd.y)*(a*ca-q.y*sa-a); P.y+=a*sa+q.y*ca-q.y;
+    N+=vec3(rd.x,0.,rd.y)*(n*ca-N.y*sa-n); N.y=n*sa+aN.y*ca;
+  }
+  vec3 v=turn(aB.xyz+P*sc); vN=turn(N); vC=aC;
+  float star=step(.5,aB.y), on=uT<3.8?uFrom:smoothstep(6.3+star*2.8,6.8+star*2.8,uT);
+  vC*=1.+star*on*.55;
+  vL=mix(.5,1.,on)*clamp(.8+v.z*.4,.5,1.05)*(.72+.28*smoothstep(0.,.14,aP.y));
+  float f=5./(5.-v.z);
+  gl_Position=vec4(v.x*f*uS*2./uRes.x,(v.y*f+uCy)*uS*2./uRes.y,-v.z*.1,1.);
+}`;
+const GF=`precision mediump float; varying vec3 vN,vC; varying float vL;
+void main(){
+  vec3 n=normalize(vN); if(n.z<0.) n=-n;
+  float d=max(dot(n,vec3(-.46,.6,.65)),0.), sp=pow(max(dot(n,vec3(-.25,.33,.91)),0.),24.);
+  gl_FragColor=vec4((vC*(.3+.85*d)+vec3(1.,.9,.7)*sp*.14)*vL,1.);
+}`;
+const $=i=>document.getElementById(i), cv=$('c'), R=Math.random, TAU=Math.PI*2;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const gl=cv.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+
+// --- budowa choinki: [x,y,z, 4 losowe, r,g,b,rozmiar, rodzaj, 0] ---
+const snow=[], dust=[], balls=[], halos=[];
+const put=(to,x,y,z,c,s,k=0,lamp=0)=>to.push(x,y,z,R(),R(),R(),R(),...c,s,k,lamp);
+const small=Math.min(innerWidth,innerHeight)<600, N=small?8500:12000;
+const TIERS=[[-.78,.78,.62],[-.42,.64,.6],[-.06,.5,.56],[.28,.35,.55]]; // dół, promień, wysokość
+const radius=y=>Math.max(0,...TIERS.map(([b,r,h])=>y>=b&&y<=b+h?r*(1-(y-b)/h*.86):0));
+const area=TIERS.map(t=>t[1]*t[2]), sum=area.reduce((a,b)=>a+b);
+TIERS.forEach(([b,r,h],i)=>{
+  for(let n=N*.74*area[i]/sum;n>0;n--){
+    const u=1-Math.sqrt(R()), a=R()*TAU, wave=1+.07*Math.sin(a*9+i), rr=r*(1-u*.86)*wave*(.86+.14*R());
+    const l=.55+R()*.6, tip=u<.09;
+    put(dust,rr*Math.cos(a),b+u*h-(tip?.03*Math.sin(a*9+i):0),rr*Math.sin(a),tip?[.62,.88,.6]:[.1*l,.62*l,.33*l],.046+R()*.014);
+  }
+});
+for(let n=0;n<N*.045;n++){const a=R()*TAU;put(dust,.1*Math.cos(a),-1.16+R()*.4,.1*Math.sin(a),[.85,.52,.28],.045)}
+for(let n=0;n<N*.045;n++){ // łańcuch światełek
+  const u=n/(N*.045), y=-.74+u*1.45, a=u*TAU*6.5, r=radius(y)*1.03+.015;
+  put(dust,r*Math.cos(a),y,r*Math.sin(a),[1,.83,.45],.05,0,1);
+  if(n%7===0) put(halos,r*Math.cos(a),y,r*Math.sin(a),[1,.72,.32],.2,2);
+}
+const BALL=[[.86,.07,.12],[.95,.62,.16],[.86,.8,.78]];
+TIERS.forEach(([b,r],i)=>{ // bombki, równo wokół każdego piętra
+  const m=[11,9,8,5][i];
+  for(let j=0;j<m;j++){
+    const a=(j+(j%2)*.15)/m*TAU+i*1.1, up=j%2, y=b+.01+up*.15, q=r*(1-up*.2)*1.02;
+    put(balls,q*Math.cos(a),y,q*Math.sin(a),BALL[(j+i)%3],.165-i*.014-up*.018,3);
+  }
+});
+for(let n=0;n<N*.035;n++){ // gwiazda
+  const a=R()*TAU, k=Math.abs(((a/TAU*5)%1)-.5)*2, m=.062+.098*Math.pow(k,1.4), r=m*Math.sqrt(R());
+  put(dust,r*Math.sin(a),.93+r*Math.cos(a),(R()-.5)*.05,[1,.87,.45],.036,0,1);
+}
+put(halos,0,.93,0,[1,.75,.35],.95,2);
+for(let n=0;n<(small?260:560);n++) put(snow,0,0,0,[n%6?0:1,0,0],1,1);
+
+// gałęzie i igły
+const needles=[];
+{
+  const br=[]; let sumR=0;
+  TIERS.forEach(([b,r,h])=>{for(let j=0;j<8;j++){
+    const u=j/8*.95, q=r*(1-u*.86), m=Math.max(8,Math.round(q*30)), a0=R()*TAU;
+    for(let k=0;k<m;k++){const l=q*(.86+R()*.24);sumR+=l+.04;br.push([a0+(k+R()*.6)/m*TAU,l,b+u*h+(R()-.5)*.04])}
+  }});
+  const total=small?24000:34000;
+  for(const [a,l,y0] of br){
+    const c=Math.cos(a), s=Math.sin(a), drop=.24*l, tint=.8+R()*.4;
+    for(let n=total*(l+.04)/sumR;n>0;n--){
+      const t=Math.pow(R(),.55), side=(R()*2-1), off=side*.15*l*(1.15-t)*1.6, q=l*(.12+.88*t);
+      const x=q*c-off*s, z=q*s+off*c, y=y0+drop*(1-t)+.03*t*t-Math.abs(off)*.25;
+      const f=R()*TAU, sp=.6*Math.cos(f)+side*.5, up=.5*Math.sin(f)-.12, len=(.05+R()*.035)*(l<.2?.75:1);
+      const dx=.75*c-sp*s, dz=.75*s+sp*c, m=len/Math.hypot(dx,up,dz);
+      const out=Math.min(1,t*t*1.05), k=(.22+.78*out)*tint*(.8+R()*.4), w=t>.9?.35:0;
+      const ga=((Math.atan2(z,x)/TAU-(y+.74)/1.45*6.5)%1+1.5)%1-.5, warm=y<.74?Math.exp(-((ga/6.5*1.45/.04)**2))*out*.3:0, rnd=R();
+      for(const e of [-1,1,0]) needles.push(x,y,z,dx*m,up*m,dz*m,(.07+w*.22)*k,(.36+w*.42)*k,(.17+w*.2)*k,e,warm,rnd);
+    }
+  }
+}
+let LIST;
+const gifts=[];
+{
+  // pień, ciemny środek choinki i gwiazda
+  const tri=(pts,ns,col,base)=>pts.forEach((p,i)=>gifts.push(...p,...ns[i],...col,...base,0,0,0));
+  const cone=(r0,y0,r1,y1,col,base)=>{for(let i=0;i<20;i++){
+    const P=(k,r,y)=>[r*Math.cos(k/20*TAU),y,r*Math.sin(k/20*TAU)], M=k=>[Math.cos(k/20*TAU),.2,Math.sin(k/20*TAU)];
+    tri([P(i,r0,y0),P(i+1,r0,y0),P(i,r1,y1)],[M(i),M(i+1),M(i)],col,base);
+    tri([P(i+1,r0,y0),P(i+1,r1,y1),P(i,r1,y1)],[M(i+1),M(i+1),M(i)],col,base)}};
+  cone(.085,0,.06,.5,[.5,.29,.16],[0,-1.16,0,.2]);
+  for(const [b,r,h] of TIERS) cone(r*(b>.2?.26:.5),b+1.16+.09,0,b+1.16+h,[.02,.12,.07],[0,-1.16,0,.8]);
+  const S=k=>{const q=k%2?.062:.155;return[q*Math.sin(k*TAU/10),q*Math.cos(k*TAU/10),0]};
+  for(let k=0;k<10;k++)for(const z of [-.05,.05]){
+    const A=S(k),B=S(k+1),C=[0,0,z],u=B.map((v,i)=>v-A[i]),v=C.map((q,i)=>q-A[i]);
+    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const m=Math.hypot(...n)*Math.sign(n[2]*z);n=n.map(q=>q/m);
+    tri([A,B,C],[n,n,n],[1,.74,.27],[0,.92,0,.5]);
+  }
+}
+{
+  const RED=[.8,.08,.13],GOLD=[.97,.7,.25],CREAM=[.96,.89,.78],GREEN=[.07,.42,.27],WINE=[.55,.04,.13];
+  // [kąt, odległość, szerokość, wysokość, głębokość, skręt, papier, wstążka]
+  LIST=[[0,.5,.27,.2,.25,.3,RED,GOLD],[.82,.42,.2,.29,.2,.9,CREAM,RED],[1.6,.53,.31,.15,.22,-.2,GREEN,GOLD],
+    [2.42,.44,.22,.24,.22,.5,GOLD,WINE],[3.2,.52,.29,.19,.23,.1,CREAM,GREEN],[4,.43,.2,.28,.2,-.5,RED,CREAM],
+    [4.75,.53,.27,.17,.26,.4,GOLD,RED],[5.5,.43,.21,.25,.21,1.1,GREEN,CREAM]];
+  LIST.forEach(([a,r,w,h,d,yaw,paper,rib],i)=>{
+    let hinge=0; const c=Math.cos(yaw),s=Math.sin(yaw), base=[r*Math.cos(a),-1.16,r*Math.sin(a),i*.09];
+    const v=(p,n,col)=>gifts.push(p[0]*c+p[2]*s,p[1],-p[0]*s+p[2]*c,n[0]*c+n[2]*s,n[1],-n[0]*s+n[2]*c,...col,...base,i,hinge,d/2);
+    const quad=(A,B,C,D,n,col)=>[A,B,C,A,C,D].forEach(p=>v(p,n,col));
+    const box=(w,y0,y1,d,col)=>{const x=w/2,z=d/2;
+      for(const k of [-1,1]){
+        quad([k*x,y0,-z],[k*x,y1,-z],[k*x,y1,z],[k*x,y0,z],[k,0,0],col);
+        quad([-x,y0,k*z],[x,y0,k*z],[x,y1,k*z],[-x,y1,k*z],[0,0,k],col);
+      }
+      quad([-x,y1,-z],[x,y1,-z],[x,y1,z],[-x,y1,z],[0,1,0],col)};
+    const lid=h*.74, t=.036, e=.008;
+    box(w,0,lid,d,paper); box(t,0,lid,d+e,rib); box(w+e,0,lid,t,rib);            // pudełko i wstążka
+    {const x=w/2-.012,z=d/2-.012,y=lid+.002;quad([-x,y,-z],[x,y,-z],[x,y,z],[-x,y,z],[0,1,0],[1.7,1.25,.6])} // blask w środku
+    hinge=lid;                                                                   // odtąd wszystko należy do wieczka
+    box(w+.02,lid+.004,h,d+.02,paper.map(q=>q*1.08));
+    box(t,lid,h+.004,d+.02+e,rib); box(w+.02+e,lid,h+.004,t,rib);
+    for(let l=0;l<4;l++){                                                        // kokarda
+      const f=l*TAU/4+TAU/8, cf=Math.cos(f), sf=Math.sin(f), P=t=>{const x=.1*Math.sin(t/2),y=.035*Math.sin(t);return[x*.86-y*.5,h+.008+x*.5+y*.86]};
+      const at=([x,y],z)=>[x*cf-z*sf,y,x*sf+z*cf];
+      for(let j=0;j<12;j++){
+        const A=P(j/12*TAU),B=P((j+1)/12*TAU),dx=B[0]-A[0],dy=B[1]-A[1],m=Math.hypot(dx,dy)||1,nx=-dy/m;
+        quad(at(A,-.016),at(B,-.016),at(B,.016),at(A,.016),[nx*cf,dx/m,nx*sf],rib);
+      }
+    }
+    box(.036,h,h+.032,.036,rib.map(q=>q*.85));
+  });
+}
+const nS=snow.length/13, nB=balls.length/13, nD=dust.length/13, nH=halos.length/13;
+let tree, pack, firs, ok=!!gl;
+if(ok){
+  const make=(vs,fs,data,attrs,unis)=>{
+    const pr=gl.createProgram();
+    for(const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+      const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);
+      if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));
+      gl.attachShader(pr,s);
+    }
+    attrs.forEach(([n],i)=>gl.bindAttribLocation(pr,i,n));
+    gl.linkProgram(pr);
+    const buf=gl.createBuffer(), size=attrs.reduce((a,b)=>a+b[1],0)*4, u={};
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    for(const n of unis)u[n]=gl.getUniformLocation(pr,n);
+    return {u,use(){gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,buf);let o=0;
+      attrs.forEach(([n,k],i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,k,gl.FLOAT,false,size,o);o+=k*4})}};
+  };
+  tree=make(VS,FS,snow.concat(balls,dust,halos),[['aPos',3],['aRnd',4],['aCol',4],['aKind',2]],['uT','uClock','uRot','uTilt','uS','uDpr','uFrom','uHalf','uRes','uCy']);
+  firs=make(IV,IF,needles,[['aP',3],['aD',3],['aC',3],['aI',3]],['uT','uRot','uTilt','uS','uFrom','uRes','uCy']);
+  pack=make(GV,GF,gifts,[['aP',3],['aN',3],['aC',3],['aB',4],['aG',3]],['uO','uT','uRot','uTilt','uS','uFrom','uRes','uCy']);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.DEPTH_TEST);
+}
+
+// --- animacja ---
+let T=calm?99:0, clock=20, from=calm?1:0, rot=.4, vel=0, tilt=.16, last=0, down=null;
+const WISH=[
+  'Zdrowia, bo z nim cała reszta jest prostsza.',
+  'Świętego spokoju, i to nie tylko od święta.',
+  'Ludzi, przy których nie trzeba niczego udawać.',
+  'Pieniędzy tyle, żeby nie musieć o nich myśleć.',
+  'Podróży, którą odkładasz od dawna.',
+  'Śmiechu do łez, najlepiej w najmniej odpowiednim momencie.',
+  'Odwagi, żeby w 2027 zacząć to jedno, o czym ciągle myślisz.',
+  'Długiego snu, dobrej kawy i zero budzików do Nowego Roku.'];
+{ // bilecik: gałązki, kokarda, szew i sznurek
+  const fir=(x,y,a,L,n,k=1)=>{let o='';const c=Math.cos(a),q=Math.sin(a);
+    for(let i=0;i<n;i++){const t=i/n,b=a+(i%2?1:-1)*(.55+R()*.5),l=(17-9*t)*k*(.8+R()*.4);
+      o+=`<path d="M${x+c*L*t} ${y+q*L*t+t*t*6}l${Math.cos(b)*l} ${Math.sin(b)*l}" stroke="${['#1d6b43','#2b8553','#14532f','#3b9a63'][R()*4|0]}" stroke-width="${2*k}"/>`}
+    return `<g stroke-linecap="round" fill="none"><path d="M${x} ${y}q${c*L*.5} ${q*L*.5} ${c*L} ${q*L+6}" stroke="#5b3a22" stroke-width="${2.6*k}"/>${o}</g>`};
+  const berry=(x,y)=>`<circle cx="${x}" cy="${y}" r="5" fill="url(#be)"/><circle cx="${x-1.5}" cy="${y-1.8}" r="1.3" fill="#fff"/>`;
+  const flake=(x,y)=>`<g transform="translate(${x} ${y})" stroke="#dcc394" stroke-width="1.6" stroke-linecap="round" fill="none">${[0,60,120,180,240,300].map(a=>`<path transform="rotate(${a})" d="M0 0V-15M0-7.5l3.8-3.3M0-7.5l-3.8-3.3M0-11.4l2.4-2.2M0-11.4l-2.4-2.2"/>`).join('')}</g>`;
+  const P=Math.PI;
+  $('tag').innerHTML=`<defs><radialGradient id="be" cx=".35" cy=".3"><stop stop-color="#f0404a"/><stop offset="1" stop-color="#8c0a18"/></radialGradient>
+<linearGradient id="go" x2="1" y2="1"><stop stop-color="#fbe7ae"/><stop offset=".5" stop-color="#d59a3a"/><stop offset="1" stop-color="#f7d88e"/></linearGradient></defs>
+<path fill-rule="evenodd" d="M70 4H240Q248 4 254 10L302 62Q306 67 306 74V414Q306 426 294 426H16Q4 426 4 414V74Q4 67 8 62L56 10Q62 4 70 4ZM155 22a13 13 0 1 0 .1 0Z" fill="#fbf1dd"/>
+<path d="M74 14H236L296 78V416H14V78Z" fill="none" stroke="#c4182c" stroke-width="1.5" stroke-dasharray="7 5"/>
+<circle cx="155" cy="35" r="16" fill="none" stroke="url(#go)" stroke-width="6"/>
+<path d="M155 38C122 4 126-58 155-58S188 4 155 38" stroke="#c4182c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+${fir(155,122,P+.12,96,150)}${fir(155,122,-.12,96,150)}${fir(155,120,P+.6,62,90,.9)}${fir(155,120,-.6,62,90,.9)}${fir(155,124,P-.45,66,95,.9)}${fir(155,124,.45,66,95,.9)}
+<g transform="translate(0 -6)"><path d="M150 134L128 172 142 168 150 178 158 136 170 178 177 167 191 170 162 134Z" fill="#a51022"/><path d="M155 130C120 96 98 112 104 128S130 146 155 130C190 96 212 112 206 128S180 146 155 130Z" fill="#c4182c"/><path d="M147 128C128 114 113 118 113 126M163 128C182 114 197 118 197 126" stroke="#8f0c1c" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="146" y="120" width="19" height="20" rx="6" fill="#dc2a3e"/></g>
+${berry(92,136)}${berry(218,136)}${flake(48,385)}${flake(262,385)}`;
+}
+const opened=Array(8).fill(0), goal=Array(8).fill(0);
+let aim=null, busy=false, view={S:1,cy:0,w:1,h:1};
+const spot=i=>{ // gdzie na ekranie jest prezent
+  const [a,r,w,h,d]=LIST[i], x=r*Math.cos(a-rot), z=r*Math.sin(a-rot), y=-1.16+h*.5;
+  const Y=y*Math.cos(tilt)-z*Math.sin(tilt), Z=y*Math.sin(tilt)+z*Math.cos(tilt), f=5/(5-Z), k=view.S;
+  return {x:view.w/2+x*f*k,y:view.h/2-(Y*f+view.cy)*k,z:Z,rx:Math.max(24,(w+d)*.34*f*k),ry:Math.max(24,(h*.5+.07)*f*k)}};
+const openGift=i=>{
+  if(busy||T<7.2)return; busy=true;vel=0;
+  const to=LIST[i][0]-Math.PI/2; aim=to+Math.round((rot-to)/TAU)*TAU; // obróć go do przodu
+  setTimeout(()=>{goal[i]=1},450);
+  setTimeout(()=>{
+    const p=spot(i), y=p.y-p.ry*.6, card=$('card');
+    if(!calm)for(let n=0;n<22;n++){const e=document.createElement('i');e.className='spark';e.style.left=p.x+'px';e.style.top=y+'px';document.body.append(e);
+      const a=-Math.PI/2+(R()-.5)*2.2,l=70+R()*170;
+      e.animate([{transform:'scale(1)',opacity:1},{transform:`translate(${Math.cos(a)*l}px,${Math.sin(a)*l}px) scale(.2)`,opacity:0}],{duration:700+R()*700,easing:'cubic-bezier(.1,.7,.3,1)',fill:'forwards'}).onfinish=()=>e.remove()}
+    $('txt').textContent=WISH[i].replace(/(^| )([aiouwz]) /gi,'$1$2\u00a0');$('nr').textContent=`Prezent ${goal.filter(Boolean).length} z 8`;
+    card.style.zoom=Math.min(1,(view.h-150)/430);
+    $('wish').classList.add('on');$('close').focus({preventScroll:true});
+    if(!calm)card.animate([ // wylot z pudełka, potem kołysanie na sznurku
+      {transform:`translate(${p.x-view.w/2}px,${y-view.h/2}px) scale(.08) rotate(-25deg)`,easing:'cubic-bezier(.2,1.1,.4,1)'},
+      {transform:'rotate(5deg)',offset:.3,easing:'ease-in-out'},{transform:'rotate(-3.5deg)',offset:.5,easing:'ease-in-out'},
+      {transform:'rotate(2deg)',offset:.7,easing:'ease-in-out'},{transform:'rotate(-1deg)',offset:.86,easing:'ease-in-out'},{transform:'none'}],{duration:2400});
+  },950)};
+const closeWish=()=>{if(!$('wish').classList.contains('on'))return;$('wish').classList.remove('on');busy=false;aim=null};
+$('wish').onclick=closeWish;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeWish();if(e.key==='Tab'&&$('wish').classList.contains('on')){e.preventDefault();$('close').focus()}});
+$('open').onclick=()=>{ // najbliższy nieotwarty
+  const all=LIST.map((_,i)=>i), left=all.filter(i=>!goal[i]);
+  openGift((left.length?left:all).sort((a,b)=>spot(b).z-spot(a).z)[0])};
+const frame=now=>{
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(!calm){T+=dt;clock+=dt}
+  opened.forEach((v,i)=>{opened[i]=Math.max(0,Math.min(1,v+(goal[i]?dt/.6:-dt/.4)))});
+  if(aim!==null)rot+=(aim-rot)*(1-Math.exp(-7*dt));
+  else if(!down){rot+=(calm?0:.35*dt)+vel*dt;vel*=Math.exp(-2.5*dt)}
+  const dpr=Math.min(devicePixelRatio||1,2), w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const S=Math.min((h-195)/2.55,w*.9/1.7), mid=10+1.12*S+(h-190-2.52*S)/2, cy=(h/2-mid)/S;
+  view={S,cy,w,h};
+  $('flash').style.top=h/2-(cy+.1)*S+'px';
+  $('flash').style.opacity=T>3.72&&T<5?Math.exp(-5*Math.abs(T-3.8))*.9:0;
+  gl.viewport(0,0,cv.width,cv.height);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const set=({u})=>{
+    gl.uniform1f(u.uT,T);gl.uniform1f(u.uRot,rot);gl.uniform1f(u.uTilt,tilt);gl.uniform1f(u.uS,S);gl.uniform1f(u.uCy,cy);
+    gl.uniform1f(u.uFrom,T<3.8||calm?from:0);gl.uniform2f(u.uRes,w,h);
+    if(u.uClock){gl.uniform1f(u.uClock,clock);gl.uniform1f(u.uDpr,dpr);gl.uniform2f(u.uHalf,w/2/S,h/2/S)}
+  };
+  tree.use();set(tree);
+  gl.depthMask(false);gl.drawArrays(gl.POINTS,0,nS); // śnieg najpierw, zawsze za choinką
+  gl.depthMask(true);
+  pack.use();set(pack);gl.uniform1fv(pack.u.uO,opened.map(v=>v*v*(3-2*v)));gl.drawArrays(gl.TRIANGLES,0,gifts.length/16);
+  firs.use();set(firs);gl.drawArrays(gl.TRIANGLES,0,needles.length/12);
+  tree.use();gl.drawArrays(gl.POINTS,nS,nB);
+  gl.depthMask(false);gl.drawArrays(gl.POINTS,nS+nB,nD+nH);
+  requestAnimationFrame(frame);
+};
+if(ok)requestAnimationFrame(frame);
+
+cv.addEventListener('pointerdown',e=>{if(busy)return;down={x:e.clientX,y:e.clientY,m:0};vel=0;try{cv.setPointerCapture(e.pointerId)}catch{}});
+cv.addEventListener('pointermove',e=>{if(!down)return;
+  const dx=e.clientX-down.x,dy=e.clientY-down.y;down.m+=Math.abs(dx)+Math.abs(dy);down.x=e.clientX;down.y=e.clientY;
+  rot+=dx*.009;vel=dx*.35;tilt=Math.max(-.2,Math.min(.7,tilt+dy*.004))});
+cv.addEventListener('pointerup',e=>{
+  if(down&&down.m<8){
+    const hit=LIST.map((_,i)=>({i,...spot(i)})).filter(p=>Math.abs(e.clientX-p.x)<p.rx&&Math.abs(e.clientY-p.y)<p.ry).sort((a,b)=>b.z-a.z)[0];
+    if(hit)openGift(hit.i);
+    else if(T>9.6&&!calm&&e.clientY<view.h/2-(view.cy-.75)*view.S){from=1;T=2.4;goal.fill(0)} // stuknięcie w choinkę: od nowa
+  }
+  down=null});
+cv.addEventListener('pointercancel',()=>{down=null});
+
+// --- "Cicha noc" (F. X. Gruber, 1818), pozytywka z Web Audio ---
+const C=0,D=2,E=4,F=5,G=7,A=9,B=11;
+const ph=[[G,1.5],[A,.5],[G,1],[E,3]], md=[[A,2],[A,1],[C+12,1.5],[B,.5],[A,1],...ph];
+const SONG=[...ph,...ph,[D+12,2],[D+12,1],[B,3],[C+12,2],[C+12,1],[G,3],...md,...md,
+  [D+12,2],[D+12,1],[F+12,1.5],[D+12,.5],[B,1],[C+12,3],[E+12,3],[C+12,1],[G,1],[E,1],[G,1.5],[F,.5],[D,1],[C,6]];
+const CH={C:[0,7,16],G:[-5,2,11],F:[-7,9,12]}, BARS=[...'CCCCGGCCFFCCFFCCGGCCCGCC'];
+let ac,out,timer;
+const note=(semi,t,v,len)=>{[[1,1],[2,.25],[4,.18]].forEach(([m,a])=>{
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=523.25*2**(semi/12)*m;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+len/m**.6);
+  o.connect(g).connect(out);o.start(t);o.stop(t+len+.05)})};
+const play=t0=>{const b=.62;let t=t0;
+  for(const [n,l] of SONG){note(n,t,.2,1.6+l*.4);t+=l*b}
+  BARS.forEach((c,i)=>CH[c].forEach((n,j)=>note(n-12,t0+(i*3+j)*b,.075,1.8)));
+  const end=t0+BARS.length*3*b+1.5;
+  const wait=()=>{if(ac.currentTime>end-.8)play(end);else timer=setTimeout(wait,300)};wait()};
+$('snd').onclick=async()=>{const on=$('snd').getAttribute('aria-pressed')!=='true';
+  try{
+    if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=.8;out.connect(ac.destination);
+      const d=ac.createDelay(),f=ac.createGain();d.delayTime.value=.31;f.gain.value=.28;out.connect(d).connect(f).connect(d);f.connect(ac.destination);
+      await ac.resume();play(ac.currentTime+.1)}
+    else await (on?ac.resume():ac.suspend());
+    $('snd').setAttribute('aria-pressed',on);$('snd').textContent=on?'Wycisz kolędę':'Włącz kolędę';
+  }catch{$('snd').textContent='Dźwięk niedostępny'}};
+document.addEventListener('visibilitychange',()=>{if(ac&&$('snd').getAttribute('aria-pressed')==='true')document.hidden?ac.suspend():ac.resume()});
+}
+</script></body></html>
